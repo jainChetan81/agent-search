@@ -1,0 +1,15 @@
+{
+  "keys": {
+    "tavily": ["env:TAVILY_API_KEY"],
+    "exa": ["env:EXA_API_KEY"],
+    "scrapecreators": ["env:SCRAPECREATORS_API_KEY"],
+    "llm": ["env:OPENAI_API_KEY"]
+  },
+  "budget": { "tavily": 1000, "exa": 10 },
+  "web": ["tavily", "exa"],
+  "chrome": "http://127.0.0.1:9222",
+  "proxy": "http://127.0.0.1:8888",
+  "home": { "lat": 12.9716, "lon": 77.5946 },
+  "food": { "url": "http://127.0.0.1:3000/mcp/food" },
+  "llm": { "url": "https://api.openai.com/v1", "model": "gpt-5-mini" }
+}
