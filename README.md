@@ -59,7 +59,7 @@ ln -s "$PWD/agent-search/src/cli.ts" ~/.local/bin/agent-search
 | `hn WORDS`, `hnthread ID` | Hacker News stories and threads | Free APIs |
 | `github WORDS` | Repos, issues or code | `gh` CLI |
 | `maps PLACE` | Google Maps rating and review count | Chrome |
-| `food DISH` | Dishes near home, cheapest first | Swiggy and Zomato (MCP); Zomato in Chrome is the backup |
+| `food DISH` | Dishes near home, cheapest first | Swiggy and Zomato (MCP); swiggy.com and zomato.com in Chrome are the backups |
 | `shop ITEM` | Grocery items near home, cheapest first | Instamart and Zepto (MCP), Blinkit; Instamart in Chrome is the backup |
 | `each CMD "A" "B"` | One call of CMD for each argument | |
 | `links URL...` | Which links are live | Free checks |
@@ -76,7 +76,7 @@ Start with no setup: Hacker News, X post reads, link checks and GitHub (with `gh
 | --- | --- |
 | Web search and page text | `TAVILY_API_KEY` or `EXA_API_KEY`. One is enough; with both, the second is the backup |
 | Reddit search, YouTube, Google results | `SCRAPECREATORS_API_KEY`. Without it, Chrome and yt-dlp answer |
-| Reddit threads with replies, Google Maps, backups for Instamart and Zomato | `chrome` in the config: a Chrome with remote debugging, logged in to Reddit and Instamart |
+| Reddit threads with replies, Google Maps, backups for Swiggy, Instamart and Zomato | `chrome` in the config: a Chrome with remote debugging, logged in to Reddit and Instamart |
 | GitHub | The `gh` CLI, logged in |
 | YouTube backup | `yt-dlp` on the PATH |
 | Food and grocery apps | `food` in the config: an MCP endpoint that serves the Swiggy, Zomato and Zepto tools |

@@ -3,6 +3,7 @@
 // Blinkit has a public search API; it blocks many server addresses, so it goes through `config.proxy`.
 import { chromeReady } from "./chrome.ts";
 import { instamartChrome } from "./instamart-chrome.ts";
+import { swiggyChrome } from "./swiggy-chrome.ts";
 import { zomatoChrome } from "./zomato-chrome.ts";
 import { config, errText, flat, getJson, note } from "./core.ts";
 
@@ -66,10 +67,21 @@ export interface Row {
   cells: string[];
 }
 
-async function swiggyDishes(q: string): Promise<Row[]> {
+async function swiggyMcp(q: string): Promise<Row[]> {
   const text = await mcpCall(`${app("swiggy")}-search_menu`, { addressId: await swiggyHome(app("swiggy")), query: q });
   const re = /^\d+\. (.+?) - ₹([\d.]+) \| (?:Non-Veg|Veg|Egg)(?: \| ([\d.]+)★)? \| (.+?) \(restaurantId: (\d+)\) \(ID: (\d+)\)/gm;
   return [...text.matchAll(re)].map((m) => ({ app: "Swiggy", price: Number(m[2]), cells: [`${m[3] ?? "-"}★`, "", m[1]!, m[4]!, `res ${m[5]} item ${m[6]}`] }));
+}
+
+/** Swiggy Food: the MCP tools first, then the dish search of swiggy.com in Chrome. Swiggy closed its MCP to self-hosted clients on 24 Dec 2026. */
+async function swiggyDishes(q: string): Promise<Row[]> {
+  try {
+    return await swiggyMcp(q);
+  } catch (e) {
+    if (!chromeReady()) throw e;
+    note(`Swiggy MCP failed (${flat(errText(e), 80)}); using swiggy.com in Chrome`);
+    return swiggyChrome(q);
+  }
 }
 
 interface ZomatoSearch {
