@@ -1,7 +1,9 @@
 // Food and grocery search near home, read-only: Swiggy and Zomato dishes, Instamart, Zepto and Blinkit items.
 // The Swiggy, Instamart, Zomato and Zepto tools come from one MCP endpoint (`config.food.url`).
 // Blinkit has a public search API; it blocks many server addresses, so it goes through `config.proxy`.
-import { chromeReady, withTab } from "./chrome.ts";
+import { chromeReady } from "./chrome.ts";
+import { instamartChrome } from "./instamart-chrome.ts";
+import { zomatoChrome } from "./zomato-chrome.ts";
 import { config, errText, flat, getJson, note } from "./core.ts";
 
 interface Rpc {
@@ -77,7 +79,7 @@ interface ZomatoAddresses {
   addresses?: { label?: string; address_id: string }[];
 }
 
-async function zomatoDishes(q: string): Promise<Row[]> {
+async function zomatoMcp(q: string): Promise<Row[]> {
   const list = JSON.parse(await mcpCall(`${app("zomato")}-get_saved_addresses_for_user`)) as ZomatoAddresses;
   const home = list.addresses?.find((a) => a.label === "Home");
   if (!home) throw new Error("no Zomato address with the label Home");
@@ -85,6 +87,17 @@ async function zomatoDishes(q: string): Promise<Row[]> {
   return (d.results ?? []).flatMap((r) =>
     (r.items ?? []).map((i) => ({ app: "Zomato", price: Number(i.price ?? 0), cells: [`${r.rating ?? "-"}★`, r.eta ?? "", i.name, r.name, `res ${r.res_id} variant ${i.variant_id}`] })),
   );
+}
+
+/** Zomato: dishes with prices from the MCP tools; when they fail, restaurants (no dish prices) from zomato.com in Chrome. */
+async function zomatoDishes(q: string): Promise<Row[]> {
+  try {
+    return await zomatoMcp(q);
+  } catch (e) {
+    if (!chromeReady()) throw e;
+    note(`Zomato MCP failed (${flat(errText(e), 80)}); using zomato.com in Chrome (restaurants only, no dish prices)`);
+    return zomatoChrome(q);
+  }
 }
 
 interface Instamart {
@@ -105,53 +118,7 @@ async function instamartMcp(q: string): Promise<Row[]> {
   );
 }
 
-/**
- * Instamart through its own web API, called inside a logged-in Chrome. It needs no rendered page, so a background tab works.
- * Prices and stock are for the address saved in that Chrome, which can differ from the MCP address.
- */
-async function instamartChrome(q: string): Promise<Row[]> {
-  const body = { facets: [], sortAttribute: "", query: q, search_results_offset: "0", page_type: "INSTAMART_SEARCH_PAGE", is_pre_search_tag: false };
-  const text = await withTab(
-    "https://instamart.in/",
-    async (js) => {
-      for (let i = 0; i < 30 && (await js("location.hostname.endsWith('instamart.in') && document.readyState")) !== "complete"; i++) await Bun.sleep(300);
-      return js(`(async () => {
-        const r = await fetch('/api/instamart/search/v2?offset=0&ageConsent=false&voiceSearchTrackingId=&storeId=&primaryStoreId=&secondaryStoreId=',
-          { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: ${JSON.stringify(JSON.stringify(body))} });
-        return r.ok ? await r.text() : 'HTTP ' + r.status;
-      })()`);
-    },
-    40,
-  );
-  if (typeof text !== "string" || text.startsWith("HTTP ")) throw new Error(`instamart.in answered ${flat(text, 40)}`);
-  const rows = new Map<string, Row>();
-  // Product cards sit at different depths; a card is any object with a name and a list of variations.
-  const walk = (o: Json): void => {
-    if (Array.isArray(o)) o.forEach(walk);
-    else if (o && typeof o === "object") {
-      if (Array.isArray(o.variations) && o.displayName) {
-        for (const v of o.variations as InstamartWebVariation[]) {
-          const id = `${v.spinId}:${v.skuId}`;
-          const price = Number(v.price?.offerPrice?.units ?? 0) + (v.price?.offerPrice?.nanos ?? 0) / 1e9;
-          if (!rows.has(id)) rows.set(id, { app: "Instamart", price, cells: [v.quantityDescription ?? "", v.displayName ?? "", v.inventory?.inStock ? "in stock" : "sold out", id] });
-        }
-      } else Object.values(o).forEach(walk);
-    }
-  };
-  walk(JSON.parse(text) as Json);
-  return [...rows.values()];
-}
-
-interface InstamartWebVariation {
-  spinId?: string;
-  skuId?: string;
-  quantityDescription?: string;
-  displayName?: string;
-  inventory?: { inStock?: boolean };
-  price?: { offerPrice?: { units?: string; nanos?: number } };
-}
-
-/** Instamart: the MCP tools first, then the web API in Chrome. Swiggy closed its MCP to self-hosted clients on 24 Dec 2026 (swiggy-mcp-server-manifest issue 172). */
+/** Instamart: the MCP tools first, then the search page in Chrome (no item IDs there). Swiggy closed its MCP to self-hosted clients on 24 Dec 2026 (swiggy-mcp-server-manifest issue 172). */
 async function instamartItems(q: string): Promise<Row[]> {
   try {
     return await instamartMcp(q);
@@ -229,12 +196,13 @@ async function gather(sources: [string, (q: string) => Promise<Row[]>][], q: str
     } else if (!r.value.length) note(`${name}: no results`);
     else rows.push(...r.value);
   });
-  return { rows: rows.sort((a, b) => a.price - b.price), failed };
+  // A row with no price (0) goes last.
+  return { rows: rows.sort((a, b) => (a.price || Infinity) - (b.price || Infinity)), failed };
 }
 
 function table(rows: Row[], widths: number[], failed: string[], foot: string): string {
   if (!rows.length) return failed.length ? `OUTCOME: blocked (${failed.join("; ")})` : "OUTCOME: no-results";
-  const lines = rows.map((r) => [r.app.padEnd(9), `₹${r.price}`.padEnd(7), ...r.cells.map((c, i) => (widths[i] ? c.slice(0, widths[i]).padEnd(widths[i]!) : c))].join(" "));
+  const lines = rows.map((r) => [r.app.padEnd(9), (r.price ? `₹${r.price}` : "-").padEnd(7), ...r.cells.map((c, i) => (widths[i] ? c.slice(0, widths[i]).padEnd(widths[i]!) : c))].join(" "));
   const apps = [...new Set(rows.map((r) => r.app.toLowerCase()))].join("-and-");
   return [...lines, ...failed, foot, `(via ${apps})`].join("\n");
 }
