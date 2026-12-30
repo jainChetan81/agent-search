@@ -25,21 +25,15 @@ This tool gives the agent one command with stable output:
 
 ## Install
 
-You need [Bun](https://bun.sh). The tool is tested with Bun 1.4 on Linux and has no other dependencies.
-
-```
-bun install -g github:jainChetan81/agent-search
-agent-search status
-```
-
-Or from a clone:
+You need [Bun](https://bun.sh). The tool is tested with Bun 1.4 on Linux and has no other dependencies and no build step.
 
 ```
 git clone https://github.com/jainChetan81/agent-search
-ln -s "$PWD/agent-search/src/cli.ts" ~/.local/bin/agent-search
+ln -s "$PWD/agent-search/src/cli.ts" ~/.local/bin/search
+search status
 ```
 
-`search` is a second name for the same command.
+Name the link as you like; the examples here use `agent-search`. To update, run `git pull`.
 
 ## Commands
 
@@ -59,8 +53,8 @@ ln -s "$PWD/agent-search/src/cli.ts" ~/.local/bin/agent-search
 | `hn WORDS`, `hnthread ID` | Hacker News stories and threads | Free APIs |
 | `github WORDS` | Repos, issues or code | `gh` CLI |
 | `maps PLACE` | Google Maps rating and review count | Chrome |
-| `food DISH` | Dishes near home, cheapest first | Swiggy and Zomato (MCP); swiggy.com and zomato.com in Chrome are the backups |
-| `shop ITEM` | Grocery items near home, cheapest first | Instamart and Zepto (MCP), Blinkit; Instamart in Chrome is the backup |
+| `food DISH` | Swiggy dishes and Zomato restaurants near home, cheapest first | swiggy.com and zomato.com in Chrome |
+| `shop ITEM` | Grocery items near home, cheapest first | Instamart in Chrome, Zepto (MCP), Blinkit |
 | `each CMD "A" "B"` | One call of CMD for each argument | |
 | `links URL...` | Which links are live | Free checks |
 | `status` | Which sources work on this machine | |
@@ -76,10 +70,11 @@ Start with no setup: Hacker News, X post reads, link checks and GitHub (with `gh
 | --- | --- |
 | Web search and page text | `TAVILY_API_KEY` or `EXA_API_KEY`. One is enough; with both, the second is the backup |
 | Reddit search, YouTube, Google results | `SCRAPECREATORS_API_KEY`. Without it, Chrome and yt-dlp answer |
-| Reddit threads with replies, Google Maps, backups for Swiggy, Instamart and Zomato | `chrome` in the config: a Chrome with remote debugging, logged in to Reddit and Instamart |
+| Reddit threads with replies, Google Maps, Swiggy, Zomato, Instamart | `chrome` in the config: a Chrome with remote debugging, logged in to Reddit and Instamart |
 | GitHub | The `gh` CLI, logged in |
 | YouTube backup | `yt-dlp` on the PATH |
-| Food and grocery apps | `food` in the config: an MCP endpoint that serves the Swiggy, Zomato and Zepto tools |
+| Swiggy, Zomato | `home` and `food.zomatoArea` in the config |
+| Zepto | `food.url` in the config: an MCP endpoint that serves the Zepto tools |
 | Blinkit | `home` in the config. Add `proxy` if Blinkit blocks your host |
 | `ask` | `llm` in the config: any OpenAI-compatible endpoint |
 
@@ -95,8 +90,8 @@ The config is optional. Its place is `~/.config/agent-search/config.json`; see [
 | `web` | Order of the web providers. Default: `["tavily", "exa"]` |
 | `chrome` | Chrome DevTools address, for example `http://127.0.0.1:9222` |
 | `proxy` | HTTP proxy for Blinkit and yt-dlp |
-| `home` | `lat` and `lon` of the delivery location, for Blinkit |
-| `food` | `url` of the MCP endpoint. `swiggy`, `instamart`, `zomato` and `zepto` set the tool-name prefix of each app. `zomatoArea` is the area part of a zomato.com link, such as `bangalore/delivery-in-indiranagar`, for the Chrome backup |
+| `home` | `lat` and `lon` of the delivery location, for Blinkit and Swiggy |
+| `food` | `url`: MCP endpoint with the Zepto tools. `zomatoArea`: the area part of a zomato.com link, such as `bangalore/delivery-in-indiranagar` |
 | `llm` | `url` and `model` for `ask` |
 | `ssh` | Run every command on this SSH host. Use it on a machine with no keys |
 
@@ -137,7 +132,7 @@ Web and social search: use `agent-search` (run `agent-search help` once).
 
 `food` and `shop` only search. They never fill a cart or place an order.
 
-The Chrome backups give less than the MCP tools. Instamart rows have no cart IDs, and the site blocks some calls in a row. Zomato rows are restaurants that serve the dish, with the cost for one person, not dish prices.
+Swiggy rows carry dish prices and IDs. Zomato rows are restaurants that serve the dish, with the cost for one person, not dish prices. Instamart blocks some calls in a row; the tool then reports it and the other apps still answer.
 
 ## How it is built
 
@@ -145,7 +140,7 @@ The Chrome backups give less than the MCP tools. Instamart rows have no cart IDs
 - `src/web.ts`: `web` and `read`.
 - `src/social.ts`: Reddit, YouTube, X, Hacker News, Google, links.
 - `src/chrome.ts`: a small Chrome DevTools client; Reddit and Google Maps page readers.
-- `src/shop.ts`: MCP client; food and grocery search.
+- `src/shop.ts`: food and grocery search; small MCP client for Zepto. `src/swiggy-chrome.ts`, `src/zomato-chrome.ts`, `src/instamart-chrome.ts`: the page readers.
 - `src/ask.ts`: agent search and GitHub search.
 - `src/status.ts`: `status` and `usage`.
 

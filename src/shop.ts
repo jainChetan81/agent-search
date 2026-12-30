@@ -1,7 +1,7 @@
 // Food and grocery search near home, read-only: Swiggy and Zomato dishes, Instamart, Zepto and Blinkit items.
-// The Swiggy, Instamart, Zomato and Zepto tools come from one MCP endpoint (`config.food.url`).
+// Swiggy, Zomato and Instamart are read through a Chrome (their MCP servers refuse self-hosted clients or lose the login).
+// Zepto comes from an MCP endpoint (`config.food.url`).
 // Blinkit has a public search API; it blocks many server addresses, so it goes through `config.proxy`.
-import { chromeReady } from "./chrome.ts";
 import { instamartChrome } from "./instamart-chrome.ts";
 import { swiggyChrome } from "./swiggy-chrome.ts";
 import { zomatoChrome } from "./zomato-chrome.ts";
@@ -15,7 +15,7 @@ interface Rpc {
 let session: Promise<string | null> | undefined;
 
 async function post(body: object, sid?: string | null): Promise<{ rpc: Rpc | null; sid: string | null }> {
-  if (!config.food) throw new Error('food apps are not set up; set "food" in the config');
+  if (!config.food?.url) throw new Error("Zepto is not set up; set food.url in the config");
   const r = await fetch(config.food.url, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...(sid ? { "mcp-session-id": sid } : {}) },
@@ -51,103 +51,22 @@ export async function mcpTools(): Promise<string[]> {
   return (rpc?.result?.tools ?? []).map((t) => t.name);
 }
 
-const app = (name: "swiggy" | "instamart" | "zomato" | "zepto") =>
-  config.food?.[name] ?? { swiggy: "swiggy-food", instamart: "swiggy-instamart", zomato: "zomato", zepto: "zepto" }[name];
-
-/** The Swiggy address with the label Home. Swiggy Food and Instamart keep separate address lists. */
-async function swiggyHome(server: string): Promise<string> {
-  const m = /\[Home\].*?\(ID: ([^)]+)\)/.exec(await mcpCall(`${server}-get_addresses`));
-  if (!m) throw new Error("no Swiggy address with the label Home");
-  return m[1]!;
-}
-
 export interface Row {
   app: string;
   price: number;
   cells: string[];
 }
 
-async function swiggyMcp(q: string): Promise<Row[]> {
-  const text = await mcpCall(`${app("swiggy")}-search_menu`, { addressId: await swiggyHome(app("swiggy")), query: q });
-  const re = /^\d+\. (.+?) - ₹([\d.]+) \| (?:Non-Veg|Veg|Egg)(?: \| ([\d.]+)★)? \| (.+?) \(restaurantId: (\d+)\) \(ID: (\d+)\)/gm;
-  return [...text.matchAll(re)].map((m) => ({ app: "Swiggy", price: Number(m[2]), cells: [`${m[3] ?? "-"}★`, "", m[1]!, m[4]!, `res ${m[5]} item ${m[6]}`] }));
-}
-
-/** Swiggy Food: the MCP tools first, then the dish search of swiggy.com in Chrome. Swiggy closed its MCP to self-hosted clients on 24 Dec 2026. */
-async function swiggyDishes(q: string): Promise<Row[]> {
-  try {
-    return await swiggyMcp(q);
-  } catch (e) {
-    if (!chromeReady()) throw e;
-    note(`Swiggy MCP failed (${flat(errText(e), 80)}); using swiggy.com in Chrome`);
-    return swiggyChrome(q);
-  }
-}
-
-interface ZomatoSearch {
-  results?: { name: string; res_id: number; rating?: number; eta?: string; items?: { name: string; price?: number; variant_id?: string }[] }[];
-}
-interface ZomatoAddresses {
-  addresses?: { label?: string; address_id: string }[];
-}
-
-async function zomatoMcp(q: string): Promise<Row[]> {
-  const list = JSON.parse(await mcpCall(`${app("zomato")}-get_saved_addresses_for_user`)) as ZomatoAddresses;
-  const home = list.addresses?.find((a) => a.label === "Home");
-  if (!home) throw new Error("no Zomato address with the label Home");
-  const d = JSON.parse(await mcpCall(`${app("zomato")}-get_restaurants_for_keyword`, { address_id: home.address_id, keyword: q })) as ZomatoSearch;
-  return (d.results ?? []).flatMap((r) =>
-    (r.items ?? []).map((i) => ({ app: "Zomato", price: Number(i.price ?? 0), cells: [`${r.rating ?? "-"}★`, r.eta ?? "", i.name, r.name, `res ${r.res_id} variant ${i.variant_id}`] })),
-  );
-}
-
-/** Zomato: dishes with prices from the MCP tools; when they fail, restaurants (no dish prices) from zomato.com in Chrome. */
-async function zomatoDishes(q: string): Promise<Row[]> {
-  try {
-    return await zomatoMcp(q);
-  } catch (e) {
-    if (!chromeReady()) throw e;
-    note(`Zomato MCP failed (${flat(errText(e), 80)}); using zomato.com in Chrome (restaurants only, no dish prices)`);
-    return zomatoChrome(q);
-  }
-}
-
-interface Instamart {
-  products?: { variations?: { displayName?: string; quantityDescription?: string; isInStockAndAvailable?: boolean; spinId?: string; skuId?: string; price?: { offerPrice?: number } }[] }[];
-}
-
-async function instamartMcp(q: string): Promise<Row[]> {
-  const text = await mcpCall(`${app("instamart")}-search_products`, { addressId: await swiggyHome(app("instamart")), query: q });
-  // The tool puts a text line before the JSON object.
-  const at = text.indexOf('{\n  "query"');
-  const d = JSON.parse(text.slice(at >= 0 ? at : text.indexOf("{"))) as Instamart;
-  return (d.products ?? []).flatMap((p) =>
-    (p.variations ?? []).map((v) => ({
-      app: "Instamart",
-      price: Number(v.price?.offerPrice ?? 0),
-      cells: [v.quantityDescription ?? "", v.displayName ?? "", v.isInStockAndAvailable ? "in stock" : "sold out", `${v.spinId}:${v.skuId}`],
-    })),
-  );
-}
-
-/** Instamart: the MCP tools first, then the search page in Chrome (no item IDs there). Swiggy closed its MCP to self-hosted clients on 24 Dec 2026 (swiggy-mcp-server-manifest issue 172). */
-async function instamartItems(q: string): Promise<Row[]> {
-  try {
-    return await instamartMcp(q);
-  } catch (e) {
-    if (!chromeReady()) throw e;
-    note(`Instamart MCP failed (${flat(errText(e), 80)}); using instamart.in in Chrome`);
-    return instamartChrome(q);
-  }
-}
+/** Tool-name prefix of the Zepto MCP server. */
+const zepto = config.food?.zepto ?? "zepto";
 
 async function zeptoItems(q: string): Promise<Row[]> {
-  const tool = `${app("zepto")}-search_products`;
+  const tool = `${zepto}-search_products`;
   let text = await mcpCall(tool, { query: q });
   if (text.includes("Store not selected")) {
-    const m = /"home" → ID: ([0-9a-f-]+)/i.exec(await mcpCall(`${app("zepto")}-list_saved_addresses`));
+    const m = /"home" → ID: ([0-9a-f-]+)/i.exec(await mcpCall(`${zepto}-list_saved_addresses`));
     if (!m) throw new Error("no Zepto address with the label home");
-    await mcpCall(`${app("zepto")}-select_saved_address`, { addressId: m[1] });
+    await mcpCall(`${zepto}-select_saved_address`, { addressId: m[1] });
     text = await mcpCall(tool, { query: q });
   }
   const ids = new Map([...text.matchAll(/^\[(\d+)\] pvid: ([0-9a-f-]+), spid: ([0-9a-f-]+)/gm)].map((m) => [m[1]!, `${m[2]}:${m[3]}`]));
@@ -219,14 +138,14 @@ function table(rows: Row[], widths: number[], failed: string[], foot: string): s
   return [...lines, ...failed, foot, `(via ${apps})`].join("\n");
 }
 
-/** `food "dish"`: dishes near home on Swiggy and Zomato, cheapest first, with the IDs for a cart. */
+/** `food "dish"`: Swiggy dishes and Zomato restaurants near home, cheapest first. */
 export async function food(args: string[]): Promise<string> {
-  const { rows, failed } = await gather([["Swiggy", swiggyDishes], ["Zomato", zomatoDishes]], args.join(" "));
+  const { rows, failed } = await gather([["Swiggy", swiggyChrome], ["Zomato", zomatoChrome]], args.join(" "));
   return table(rows, [5, 12, 44, 28, 0], failed, "Menu prices only. Fees, taxes and offers differ: compare the cart total before an order.");
 }
 
 /** `shop "item"`: grocery items near home on Instamart, Zepto and Blinkit, cheapest first. */
 export async function shop(args: string[]): Promise<string> {
-  const { rows, failed } = await gather([["Instamart", instamartItems], ["Zepto", zeptoItems], ["Blinkit", blinkitItems]], args.join(" "));
+  const { rows, failed } = await gather([["Instamart", instamartChrome], ["Zepto", zeptoItems], ["Blinkit", blinkitItems]], args.join(" "));
   return table(rows, [14, 46, 13, 0], failed, "Shelf prices only. Delivery and handling fees differ by app.");
 }

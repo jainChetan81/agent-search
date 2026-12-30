@@ -1,4 +1,4 @@
-// Swiggy Food through Chrome, the backup when the Swiggy MCP tools fail. Read-only.
+// Swiggy Food through Chrome. Read-only. (Swiggy closed its MCP to self-hosted clients on 24 Dec 2026.)
 // It calls the dish search of swiggy.com inside a Chrome tab, with the location from `config.home`.
 import { withTab } from "./chrome.ts";
 import { config, flat } from "./core.ts";

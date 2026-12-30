@@ -1,4 +1,4 @@
-// Zomato through Chrome, the backup when the Zomato MCP tools fail. Read-only.
+// Zomato through Chrome. Read-only.
 // It reads the public dish page of one delivery area, so it needs no Zomato login and no saved address.
 // The page lists restaurants that serve the dish. It has no dish prices: a row has price 0 and the cost for one person as text.
 import { withTab } from "./chrome.ts";

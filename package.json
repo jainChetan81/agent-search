@@ -4,7 +4,12 @@
   "description": "One search command for AI agents: web, Reddit, YouTube, X, Hacker News, Google Maps, GitHub, food and grocery apps, with backups and credit limits.",
   "license": "MIT",
   "type": "module",
-  "bin": { "agent-search": "src/cli.ts", "search": "src/cli.ts" },
-  "scripts": { "check": "tsc --noEmit", "test": "bun test" },
-  "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5.9.0" }
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.0"
+  }
 }

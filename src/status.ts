@@ -53,25 +53,26 @@ async function scrapecreators(): Promise<Check[]> {
   );
 }
 
+const CHROME = "chrome (Reddit replies, Maps, Swiggy, Zomato, Instamart)";
+
 async function chrome(): Promise<Check> {
-  if (!config.chrome) return ["chrome (Reddit replies, Google Maps)", "not set up", 'set "chrome" in the config to a logged-in Chrome'];
+  if (!config.chrome) return [CHROME, "not set up", 'set "chrome" in the config to a logged-in Chrome'];
   try {
     const v = await getJson<{ Browser?: string }>(`${config.chrome}/json/version`, { timeout: 5 });
-    return ["chrome (Reddit replies, Google Maps)", "ready", v.Browser ?? ""];
+    return [CHROME, "ready", v.Browser ?? ""];
   } catch (e) {
-    return ["chrome (Reddit replies, Google Maps)", "failed", flat(errText(e), 100)];
+    return [CHROME, "failed", flat(errText(e), 100)];
   }
 }
 
 async function foodApps(): Promise<Check> {
-  if (!config.food) return ["food apps (Swiggy, Instamart, Zomato, Zepto)", "not set up", 'set "food" in the config to an MCP endpoint'];
+  if (!config.food?.url) return ["zepto", "not set up", 'set food.url in the config to an MCP endpoint with the Zepto tools'];
   try {
     const tools = await mcpTools();
-    const has = (word: string) => tools.some((t) => t.includes(word));
-    const apps = ["swiggy-food", "instamart", "zomato", "zepto"].filter(has);
-    return ["food apps (Swiggy, Instamart, Zomato, Zepto)", apps.length ? "ready" : "failed", `${tools.length} tools; apps: ${apps.join(", ") || "none"}`];
+    const n = tools.filter((t) => t.includes("zepto")).length;
+    return ["zepto", n ? "ready" : "failed", `${n} Zepto tools at the MCP endpoint`];
   } catch (e) {
-    return ["food apps (Swiggy, Instamart, Zomato, Zepto)", "failed", flat(errText(e), 100)];
+    return ["zepto", "failed", flat(errText(e), 100)];
   }
 }
 
