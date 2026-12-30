@@ -10,6 +10,6 @@
   "chrome": "http://127.0.0.1:9222",
   "proxy": "http://127.0.0.1:8888",
   "home": { "lat": 12.9716, "lon": 77.5946 },
-  "food": { "url": "http://127.0.0.1:3000/mcp/food" },
+  "food": { "url": "http://127.0.0.1:3000/mcp/food", "zomatoArea": "bangalore/delivery-in-indiranagar" },
   "llm": { "url": "https://api.openai.com/v1", "model": "gpt-5-mini" }
 }

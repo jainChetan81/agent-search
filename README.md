@@ -96,7 +96,7 @@ The config is optional. Its place is `~/.config/agent-search/config.json`; see [
 | `chrome` | Chrome DevTools address, for example `http://127.0.0.1:9222` |
 | `proxy` | HTTP proxy for Blinkit and yt-dlp |
 | `home` | `lat` and `lon` of the delivery location, for Blinkit |
-| `food` | `url` of the MCP endpoint. `swiggy`, `instamart`, `zomato` and `zepto` set the tool-name prefix of each app |
+| `food` | `url` of the MCP endpoint. `swiggy`, `instamart`, `zomato` and `zepto` set the tool-name prefix of each app. `zomatoArea` is the area part of a zomato.com link, such as `bangalore/delivery-in-indiranagar`, for the Chrome backup |
 | `llm` | `url` and `model` for `ask` |
 | `ssh` | Run every command on this SSH host. Use it on a machine with no keys |
 
@@ -136,6 +136,8 @@ Web and social search: use `agent-search` (run `agent-search help` once).
 ```
 
 `food` and `shop` only search. They never fill a cart or place an order.
+
+The Chrome backups give less than the MCP tools. Instamart rows have no cart IDs, and the site blocks some calls in a row. Zomato rows are restaurants that serve the dish, with the cost for one person, not dish prices.
 
 ## How it is built
 

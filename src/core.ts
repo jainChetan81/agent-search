@@ -21,8 +21,8 @@ export interface Config {
   proxy?: string;
   /** Delivery location for Blinkit. */
   home?: { lat: number; lon: number };
-  /** MCP endpoint with the food apps, and the tool-name prefix of each app. */
-  food?: { url: string; swiggy?: string; instamart?: string; zomato?: string; zepto?: string };
+  /** MCP endpoint with the food apps, and the tool-name prefix of each app. `zomatoArea` is the area part of a zomato.com link, for the Chrome backup. */
+  food?: { url: string; swiggy?: string; instamart?: string; zomato?: string; zepto?: string; zomatoArea?: string };
   /** OpenAI-compatible endpoint for `ask`. */
   llm?: { url: string; model: string };
   /** Run every command on this SSH host instead (a host with no keys of its own). */
