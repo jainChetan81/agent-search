@@ -1,6 +1,7 @@
 // Food and grocery search near home, read-only: Swiggy and Zomato dishes, Instamart, Zepto and Blinkit items.
 // The Swiggy, Instamart, Zomato and Zepto tools come from one MCP endpoint (`config.food.url`).
 // Blinkit has a public search API; it blocks many server addresses, so it goes through `config.proxy`.
+import { chromeReady, withTab } from "./chrome.ts";
 import { config, errText, flat, getJson, note } from "./core.ts";
 
 interface Rpc {
@@ -57,7 +58,7 @@ async function swiggyHome(server: string): Promise<string> {
   return m[1]!;
 }
 
-interface Row {
+export interface Row {
   app: string;
   price: number;
   cells: string[];
@@ -90,7 +91,7 @@ interface Instamart {
   products?: { variations?: { displayName?: string; quantityDescription?: string; isInStockAndAvailable?: boolean; spinId?: string; skuId?: string; price?: { offerPrice?: number } }[] }[];
 }
 
-async function instamartItems(q: string): Promise<Row[]> {
+async function instamartMcp(q: string): Promise<Row[]> {
   const text = await mcpCall(`${app("instamart")}-search_products`, { addressId: await swiggyHome(app("instamart")), query: q });
   // The tool puts a text line before the JSON object.
   const at = text.indexOf('{\n  "query"');
@@ -102,6 +103,63 @@ async function instamartItems(q: string): Promise<Row[]> {
       cells: [v.quantityDescription ?? "", v.displayName ?? "", v.isInStockAndAvailable ? "in stock" : "sold out", `${v.spinId}:${v.skuId}`],
     })),
   );
+}
+
+/**
+ * Instamart through its own web API, called inside a logged-in Chrome. It needs no rendered page, so a background tab works.
+ * Prices and stock are for the address saved in that Chrome, which can differ from the MCP address.
+ */
+async function instamartChrome(q: string): Promise<Row[]> {
+  const body = { facets: [], sortAttribute: "", query: q, search_results_offset: "0", page_type: "INSTAMART_SEARCH_PAGE", is_pre_search_tag: false };
+  const text = await withTab(
+    "https://instamart.in/",
+    async (js) => {
+      for (let i = 0; i < 30 && (await js("location.hostname.endsWith('instamart.in') && document.readyState")) !== "complete"; i++) await Bun.sleep(300);
+      return js(`(async () => {
+        const r = await fetch('/api/instamart/search/v2?offset=0&ageConsent=false&voiceSearchTrackingId=&storeId=&primaryStoreId=&secondaryStoreId=',
+          { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: ${JSON.stringify(JSON.stringify(body))} });
+        return r.ok ? await r.text() : 'HTTP ' + r.status;
+      })()`);
+    },
+    40,
+  );
+  if (typeof text !== "string" || text.startsWith("HTTP ")) throw new Error(`instamart.in answered ${flat(text, 40)}`);
+  const rows = new Map<string, Row>();
+  // Product cards sit at different depths; a card is any object with a name and a list of variations.
+  const walk = (o: Json): void => {
+    if (Array.isArray(o)) o.forEach(walk);
+    else if (o && typeof o === "object") {
+      if (Array.isArray(o.variations) && o.displayName) {
+        for (const v of o.variations as InstamartWebVariation[]) {
+          const id = `${v.spinId}:${v.skuId}`;
+          const price = Number(v.price?.offerPrice?.units ?? 0) + (v.price?.offerPrice?.nanos ?? 0) / 1e9;
+          if (!rows.has(id)) rows.set(id, { app: "Instamart", price, cells: [v.quantityDescription ?? "", v.displayName ?? "", v.inventory?.inStock ? "in stock" : "sold out", id] });
+        }
+      } else Object.values(o).forEach(walk);
+    }
+  };
+  walk(JSON.parse(text) as Json);
+  return [...rows.values()];
+}
+
+interface InstamartWebVariation {
+  spinId?: string;
+  skuId?: string;
+  quantityDescription?: string;
+  displayName?: string;
+  inventory?: { inStock?: boolean };
+  price?: { offerPrice?: { units?: string; nanos?: number } };
+}
+
+/** Instamart: the MCP tools first, then the web API in Chrome. Swiggy closed its MCP to self-hosted clients on 24 Dec 2026 (swiggy-mcp-server-manifest issue 172). */
+async function instamartItems(q: string): Promise<Row[]> {
+  try {
+    return await instamartMcp(q);
+  } catch (e) {
+    if (!chromeReady()) throw e;
+    note(`Instamart MCP failed (${flat(errText(e), 80)}); using instamart.in in Chrome`);
+    return instamartChrome(q);
+  }
 }
 
 async function zeptoItems(q: string): Promise<Row[]> {

@@ -21,12 +21,14 @@ interface Pending {
 /**
  * Open one background tab at `url`, give `fn` a function that evaluates JS in that tab,
  * and always close the tab and the socket. `limitSec` caps the whole call.
+ * `foreground` opens the tab in front: some sites (Instamart) render nothing in a background tab.
  * The in-page scripts return the tab's value; a CDP error or a page exception throws.
  */
 export async function withTab<T>(
   url: string,
   fn: (js: (expression: string) => Promise<unknown>) => Promise<T>,
   limitSec = 120,
+  foreground = false,
 ): Promise<T> {
   if (!config.chrome) throw new Error('needs a logged-in Chrome; set "chrome" in the config');
   const deadline = Date.now() + limitSec * 1000;
@@ -90,7 +92,7 @@ export async function withTab<T>(
 
   let targetId: string | undefined;
   try {
-    const t = await guard(send("Target.createTarget", { url, background: true }), "opening a tab");
+    const t = await guard(send("Target.createTarget", { url, background: !foreground }), "opening a tab");
     targetId = t.targetId as string;
     const a = await guard(send("Target.attachToTarget", { targetId, flatten: true }), "attaching to the tab");
     const sessionId = a.sessionId as string;
